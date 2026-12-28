@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+# Private per-host deployment overlay (never commit)
+**/local-deployment.md
+*.local.md

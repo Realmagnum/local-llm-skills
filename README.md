@@ -1,0 +1,35 @@
+# Local LLM Skills
+
+Три компактных, непересекающихся скилла для AI-агентов (Codex, Hermes Agent, Antigravity, Claude Code) по эксплуатации, честному бенчмаркингу и CUDA-оптимизации локальных LLM-рантаймов на потребительских GPU (8–32 ГБ VRAM).
+
+Собраны на практике работы с `llama-swap`, `llama.cpp`, `Strata` / `Tundra` (`tundra.exe`, `tundra-nemochonk`, `tundra-inkling`), `maya-ik2` и `Betelgeuse` на Windows/Linux.
+
+## Состав
+
+| Скилл | Назначение | Ключевые файлы |
+|---|---|---|
+| [`skills/local-llm-ops`](skills/local-llm-ops/SKILL.md) | Эксплуатация `llama-swap`, маршруты, профили, диагностика, lifecycle процессов, RAM/VRAM/commit | `operations.md`, `runtime-profiles.md`, `probe_gateway.py` |
+| [`skills/local-llm-benchmarking`](skills/local-llm-benchmarking/SKILL.md) | Честные A/B-замеры, длинный контекст, VRAM-бюджет для MoE и гибридов (GDN/QSA/SSM), ловушки обёрток (`answer_room`, `--expert-profile`, `--load-mode none`) | `methodology.md`, `llamacpp-tuning.md`, `strata-tundra-tuning.md`, `bench_http.py` |
+| [`skills/cuda-inference-engineering`](skills/cuda-inference-engineering/SKILL.md) | Сборка и патчинг C++/CUDA-движков (Windows MSVC + Ninja + CUDA 12.8), оптимизация Ada (`sm_89`) и 8–32 ГБ VRAM, калибровка ядер, бисекция и апстрим-PR | `windows-cuda-build.md`, `ada-sm89-optimization.md`, `upstream-pr-discipline.md` |
+
+## Установка и синхронизация
+
+### Windows (PowerShell)
+```powershell
+# Установка во все найденные каталоги (Antigravity, Codex, Hermes)
+.\scripts\sync-skills.ps1
+
+# С подкладкой приватного local-deployment.md (не коммитится в это репо)
+.\scripts\sync-skills.ps1 -LocalDeploymentFile "D:\path\to\private\local-deployment.md"
+```
+
+### Linux / macOS (Bash)
+```bash
+./scripts/sync-skills.sh
+# или с приватным оверлеем:
+./scripts/sync-skills.sh /path/to/private/local-deployment.md
+```
+
+## Приватная топология стенда
+
+Никаких приватных IP, Tailscale-доменов, путей дисков или ключей в этом репозитории нет. Конкретику своего стенда держите в локальном `local-deployment.md` (добавлен в `.gitignore`, шаблон — в [`skills/local-llm-ops/references/local-deployment.example.md`](skills/local-llm-ops/references/local-deployment.example.md)).
