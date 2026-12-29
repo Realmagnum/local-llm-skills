@@ -46,8 +46,18 @@
 - **403 только через hostname (Strata / Tundra):** проверь заголовок `Host` и `allowed_hosts` / `STRATA_ALLOWED_HOSTS`. Не отключай DNS-rebinding защиту wildcard'ом насовсем.
 - **429:** проверь admission limit и очередь клиента (это не всегда нехватка слотов инференса).
 - **503 / loading:** смотри runtime log, прогресс загрузки и health timeout. `GET /health` = OK не означает `model ready`.
-- **OOM / зависание / падение скорости:** сними VRAM, физическую RAM, Windows commit/pagefile, диск и WDDM/sysmem fallback. Свободная физическая RAM не гарантирует наличие commit.
+- **OOM / зависание / падение скорости:** сними VRAM, физическую RAM, Windows commit/pagefile, диск и WDDM/sysmem fallback. Свободная физическая RAM не гарантирует наличие commit. Для `Strata` с крупными MoE ориентир — от 64 ГБ RAM (на 32 ГБ упирается в своп SSD), а на Linux/ZFS с `recordsize 1M` чтение PLE блоками по 4 КБ режет скорость — лечится `--ple-io ram` и переносом на `ext4` ([t.me/Teo_Nex](https://t.me/Teo_Nex)).
 - **Постоянные перезагрузки (swap thrashing):** проверь чередующиеся запросы к взаимоисключающим ID, TTL и группы.
+- **0% попаданий в KV/prefix-кэш (высокий TTFT на повторах):** сначала убедись, что счётчик вообще отдаётся (различай `0` и `unknown`), затем проверь клиентский префикс на дрейф (`AP-1`–`AP-6`: timestamp/UUID в system prompt, пересортировка `tools`, ломка якорей при compaction, смена `reasoning_effort` посреди диалога `AP-15`) и рантайм:
+
+| Рантайм | Где смотреть KV hit | Типичная причина `0%` или сброса |
+|---|---|---|
+| `llama-server` | `timings.cache_n`, `prompt_n`, `prompt_ms` | Ветвление мимо снимка на гибридах (`--ctx-checkpoints` / `--cache-ram`); `--cache-type-v q8_0/q4_0` без `--flash-attn on` |
+| `vLLM` | `vllm:prefix_cache_hits_total` в `/metrics`; `cached_tokens` в ответе при `--enable-prompt-tokens-details` | Оставлен `--no-enable-prefix-caching`; не включён `--enable-prompt-tokens-details`; гибридный `block_size` (например 832 токена) |
+| `SGLang` | `sglang:cached_tokens_total` или `cached_tokens` при `--enable-cache-report` | Включён `--disable-radix-cache` или не передан `--enable-cache-report` |
+| `Ollama` | `prompt_eval_cached_count` и падение `prompt_eval_duration` | Смена `options.num_ctx` между запросами перезагружает модель и сбрасывает KV |
+
+Источники по диагностике KV-кэша: [The Prefix & KV Caching Handbook (Часть 2)](https://kvhandbook.tech/ru/chapters/02-engine-kv/index.md) и [audit-prompt-caching](https://github.com/sernote/audit-prompt-caching) (для глубокого аудита агентского клиента/промпта используй `audit-prompt-caching` отдельно).
 
 ## Приёмка новой записи
 

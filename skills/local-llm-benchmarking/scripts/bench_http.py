@@ -3,10 +3,37 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import time
 from urllib.error import HTTPError
 from gateway_http import Client, running_ids
+
+
+def _is_nonneg_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def extract_cache_read(usage, timings):
+    if isinstance(timings, dict) and _is_nonneg_int(timings.get('cache_n')):
+        return timings['cache_n'], 'timings.cache_n'
+    if isinstance(usage, dict):
+        details = usage.get('prompt_tokens_details')
+        if isinstance(details, dict) and _is_nonneg_int(details.get('cached_tokens')):
+            return details['cached_tokens'], 'usage.prompt_tokens_details.cached_tokens'
+        if _is_nonneg_int(usage.get('cached_tokens')):
+            return usage['cached_tokens'], 'usage.cached_tokens'
+    return None, None
+
+
+def summarize_itl(chunk_times):
+    if len(chunk_times) < 2:
+        return None
+    gaps = sorted(b - a for a, b in zip(chunk_times, chunk_times[1:]))
+    def pct(p):
+        idx = max(0, min(len(gaps) - 1, math.ceil(p * len(gaps)) - 1))
+        return gaps[idx]
+    return {'count': len(gaps), 'p50': pct(0.50), 'p95': pct(0.95), 'p99': pct(0.99), 'max': gaps[-1]}
 
 
 def parse_json(text):
@@ -59,8 +86,9 @@ def read_stream(response, raw_file, client, started):
     if 'text/event-stream' not in response.headers.get('Content-Type', ''):
         raise ValueError('Expected SSE Content-Type')
     result = dict(content='', reasoning='', tool_calls=[], finish_reason=None, done=False,
-                  first_reasoning_seconds=None, first_output_seconds=None, usage=None, timings=None, truncated=False)
-    tools, data_lines = {}, []
+                  first_reasoning_seconds=None, first_output_seconds=None, usage=None, timings=None, truncated=False,
+                  cache_read_tokens=None, cache_read_source=None, cache_read_status='unknown', itl_seconds=None)
+    tools, data_lines, chunk_times = {}, [], []
 
     def event(data):
         now = time.monotonic() - started
@@ -88,6 +116,8 @@ def read_stream(response, raw_file, client, started):
                     result['first_reasoning_seconds'] = now
             content = delta.get('content') or ''
             calls = delta.get('tool_calls') or []
+            if reasoning or content or calls:
+                chunk_times.append(now)
             if (content or calls) and result['first_output_seconds'] is None:
                 result['first_output_seconds'] = now
             result['content'] += content
@@ -119,6 +149,11 @@ def read_stream(response, raw_file, client, started):
         event('\n'.join(data_lines))
     result['tool_calls'] = [tools[k] for k in sorted(tools)]
     result['total_seconds'] = time.monotonic() - started
+    cached, source = extract_cache_read(result['usage'], result['timings'])
+    result['cache_read_tokens'] = cached
+    result['cache_read_source'] = source
+    result['cache_read_status'] = 'observed' if cached is not None else 'unknown'
+    result['itl_seconds'] = summarize_itl(chunk_times)
     return result
 
 
@@ -143,6 +178,8 @@ def validate_case(case):
         raise ValueError('json_fields needs a nonempty expected object')
     if kind == 'tool_call' and (not check.get('name') or not isinstance(check.get('arguments'), dict)):
         raise ValueError('tool_call needs a name and an arguments object')
+    if 'min_cached_tokens' in case and not _is_nonneg_int(case['min_cached_tokens']):
+        raise ValueError('min_cached_tokens must be a non-negative integer')
 
 
 def run_case(client, case, folder, allow_switch=False):
@@ -166,6 +203,9 @@ def run_case(client, case, folder, allow_switch=False):
             complete = complete and (result.get('usage') or {}).get('prompt_tokens') == case['expected_prompt_tokens']
         if 'expected_slot' in case:
             complete = complete and result.get('id_slot') == case['expected_slot']
+        if 'min_cached_tokens' in case:
+            complete = (complete and result.get('cache_read_status') == 'observed'
+                        and result.get('cache_read_tokens') >= case['min_cached_tokens'])
         result.update(case_id=case['id'], requested_model=model,
                       protocol_complete=bool(complete), check_passed=grade(result, case['check']))
         result['passed'] = result['protocol_complete'] and result['check_passed']

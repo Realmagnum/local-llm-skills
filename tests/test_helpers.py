@@ -61,7 +61,15 @@ class FakeHandler(BaseHTTPRequestHandler):
             if mode == 'truncated':
                 event['truncated'] = True
             emit(event)
-        emit({'choices': [], 'usage': {'prompt_tokens': 30, 'completion_tokens': 3}})
+        usage = {'prompt_tokens': 30, 'completion_tokens': 3}
+        final_event = {'choices': [], 'usage': usage}
+        if mode == 'cache_hit_openai':
+            usage['prompt_tokens_details'] = {'cached_tokens': 24}
+        elif mode == 'cache_hit_llamacpp':
+            final_event['timings'] = {'cache_n': 16, 'prompt_n': 14}
+        elif mode == 'cache_zero':
+            final_event['timings'] = {'cache_n': 0, 'prompt_n': 30}
+        emit(final_event)
         if mode != 'incomplete':
             self.wfile.write(b'data: [DONE]\n\n')
 
@@ -181,6 +189,53 @@ class HelpersTest(unittest.TestCase):
         check = {'kind': 'tool_call', 'name': 'f', 'arguments': {}}
         self.assertFalse(grade({'content': '', 'tool_calls': [call, call], 'finish_reason': 'tool_calls'}, check))
         self.assertFalse(grade({'content': '', 'tool_calls': [call], 'finish_reason': 'stop'}, check))
+
+    def test_cache_telemetry_distinguishes_zero_hit_and_unknown(self):
+        # No cache field -> status is unknown, not 0; min_cached_tokens=0 must fail.
+        unknown = run_case(self.client, self.case(), self.root / 'cache_unknown')
+        self.assertTrue(unknown['passed'])
+        self.assertEqual(unknown['cache_read_status'], 'unknown')
+        self.assertIsNone(unknown['cache_read_tokens'])
+        self.assertFalse(run_case(self.client, self.case(min_cached_tokens=0), self.root / 'cache_unknown_req')['passed'])
+
+        # Explicit 0 from llama-server timings.cache_n -> observed.
+        self.server.mode = 'cache_zero'
+        zero_ok = run_case(self.client, self.case(min_cached_tokens=0), self.root / 'cache_zero_ok')
+        self.assertTrue(zero_ok['passed'])
+        self.assertEqual(zero_ok['cache_read_status'], 'observed')
+        self.assertEqual(zero_ok['cache_read_tokens'], 0)
+        self.assertEqual(zero_ok['cache_read_source'], 'timings.cache_n')
+        self.assertFalse(run_case(self.client, self.case(min_cached_tokens=1), self.root / 'cache_zero_fail')['passed'])
+
+        # OpenAI prompt_tokens_details.cached_tokens hit.
+        self.server.mode = 'cache_hit_openai'
+        hit_oa = run_case(self.client, self.case(min_cached_tokens=20), self.root / 'cache_oa')
+        self.assertTrue(hit_oa['passed'])
+        self.assertEqual(hit_oa['cache_read_tokens'], 24)
+        self.assertEqual(hit_oa['cache_read_source'], 'usage.prompt_tokens_details.cached_tokens')
+
+        # llama-server timings.cache_n hit.
+        self.server.mode = 'cache_hit_llamacpp'
+        hit_lc = run_case(self.client, self.case(min_cached_tokens=16), self.root / 'cache_lc')
+        self.assertTrue(hit_lc['passed'])
+        self.assertEqual(hit_lc['cache_read_tokens'], 16)
+        self.assertEqual(hit_lc['cache_read_source'], 'timings.cache_n')
+
+        # Invalid min_cached_tokens fails before POST.
+        for bad in (-1, True, '10'):
+            with self.assertRaises(ValueError):
+                run_case(self.client, self.case(min_cached_tokens=bad), self.root / f'bad_{bad}')
+
+    def test_itl_percentiles_computed_for_multi_chunk_stream(self):
+        row = run_case(self.client, self.case(), self.root / 'itl')
+        self.assertTrue(row['passed'])
+        itl = row['itl_seconds']
+        self.assertIsNotNone(itl)
+        self.assertEqual(itl['count'], 1)
+        self.assertGreaterEqual(itl['p50'], 0.0)
+        self.assertLessEqual(itl['p50'], itl['p95'])
+        self.assertLessEqual(itl['p95'], itl['p99'])
+        self.assertLessEqual(itl['p99'], itl['max'])
 
 
 if __name__ == '__main__':

@@ -40,3 +40,12 @@
 ### 6. Квантование KV в Tundra v0.2.0 (`--kv q4` / `q8` / `fp8`)
 - `tundra-nemochonk`: `--kv q4 --elastic 1` экономит VRAM на 32K–128K под дополнительные слоты экспертов (на 32K разница 136 vs 200 МиБ, на 128K–256K — сотни МиБ).
 - `tundra-inkling` v0.2.0: `--kv q4` укладывает весь 256K-контекст целиком в VRAM (`vmm-elastic`, 0 host) с запасом >4 ГиБ на 16 ГБ карте.
+- Некалиброванный `--kv fp8` проверяй на quality suite так же строго, как `q4`: по замеру E6A в [kv-handbook](https://kvhandbook.tech/ru/reference/benchmarks.md) некалиброванный FP8 может проваливать smoke-пробы, которые проходят в BF16/FP16.
+
+### 7. Совместная работа MTP/драфтера и prefix-кэша на гибридах
+- На плотных и особенно гибридных моделях (DeltaNet/Mamba/GDN) откат неподтверждённых draft-токенов и зависимость последнего блока драфтера от следующего токена могут незаметно резать переиспользование префикса ([Часть 2 kv-handbook](https://kvhandbook.tech/ru/chapters/02-engine-kv/index.md)).
+- При оценке спекуляции вместе с `--prompt-cache` всегда сравнивай `cached_tokens` / `cache_n` и TTFT на повторе **со спекуляцией и без неё** — ускорение decode не должно маскировать просадку prefix reuse.
+
+### 8. ФС и объём RAM для крупных MoE в `Strata`
+- **Порог RAM:** для `Strata` с крупными MoE ориентируйся минимум на **64 ГБ RAM** — на 32 ГБ модели упираются в своп SSD (~0.5–4 ГБ/с) и резко деградируют.
+- **ZFS на Linux:** на ZFS с `recordsize 1M` чтение PLE идёт блоками по 4 КБ и резко роняет скорость — используй `--ple-io ram` и держи веса на `ext4` (источник: канал [TEO | SMART GLASSES ENJOYER](https://t.me/Teo_Nex), сводка [teo-channel-digest-2026-10-12.md](https://github.com/Realmagnum/local-llm-speedup-docs/blob/main/research/teo-channel-digest-2026-10-12.md)).
