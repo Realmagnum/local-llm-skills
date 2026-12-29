@@ -49,3 +49,9 @@
 ### 8. ФС и объём RAM для крупных MoE в `Strata`
 - **Порог RAM:** для `Strata` с крупными MoE ориентируйся минимум на **64 ГБ RAM** — на 32 ГБ модели упираются в своп SSD (~0.5–4 ГБ/с) и резко деградируют.
 - **ZFS на Linux:** на ZFS с `recordsize 1M` чтение PLE идёт блоками по 4 КБ и резко роняет скорость — используй `--ple-io ram` и держи веса на `ext4` (источник: канал [TEO | SMART GLASSES ENJOYER](https://t.me/Teo_Nex), сводка [teo-channel-digest-2026-10-12.md](https://github.com/Realmagnum/local-llm-speedup-docs/blob/main/research/teo-channel-digest-2026-10-12.md)).
+
+## Источники
+
+- *Inference Optimization Playbook* ([alesha-pro/inference-optimization-playbook](https://github.com/alesha-pro/inference-optimization-playbook)) — 97 проверенных гипотез по ускорению крупных MoE на потребительских GPU + эксперты в RAM.
+- *The Prefix & KV Caching Handbook* ([kvhandbook.tech/ru](https://kvhandbook.tech/ru/), [Часть 2](https://kvhandbook.tech/ru/chapters/02-engine-kv/index.md), [E6A](https://kvhandbook.tech/ru/reference/benchmarks.md)).
+- Дайджест канала *TEO | SMART GLASSES ENJOYER* ([t.me/Teo_Nex](https://t.me/Teo_Nex), [teo-channel-digest-2026-10-12.md](https://github.com/Realmagnum/local-llm-speedup-docs/blob/main/research/teo-channel-digest-2026-10-12.md)).

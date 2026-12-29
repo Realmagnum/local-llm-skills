@@ -33,3 +33,10 @@
 ## Приватная топология стенда
 
 Никаких приватных IP, Tailscale-доменов, путей дисков или ключей в этом репозитории нет. Конкретику своего стенда держите в локальном `local-deployment.md` (добавлен в `.gitignore`, шаблон — в [`skills/local-llm-ops/references/local-deployment.example.md`](skills/local-llm-ops/references/local-deployment.example.md)).
+
+## Источники и референсы
+
+- *The Prefix & KV Caching Handbook* — [kvhandbook.tech/ru](https://kvhandbook.tech/ru/) ([sernote/kv-handbook](https://github.com/sernote/kv-handbook))
+- *Prompt Cache Audit Skill* — [sernote/audit-prompt-caching](https://github.com/sernote/audit-prompt-caching)
+- *Inference Optimization Playbook* — [alesha-pro/inference-optimization-playbook](https://github.com/alesha-pro/inference-optimization-playbook) (97 проверенных гипотез по ускорению крупных MoE на потребительских GPU + эксперты в RAM)
+- Дайджест канала *TEO | SMART GLASSES ENJOYER* — [t.me/Teo_Nex](https://t.me/Teo_Nex) ([teo-channel-digest-2026-10-12.md](https://github.com/Realmagnum/local-llm-speedup-docs/blob/main/research/teo-channel-digest-2026-10-12.md))
