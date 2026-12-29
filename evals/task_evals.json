@@ -1,0 +1,110 @@
+[
+  {
+    "id": "bench-01-intake",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Вышел новый квант IQ3_S для 35B MoE модели. Вендор заявляет 120 tok/s и 256K контекст. Как проверить его на RTX 4060 Ti 16 ГБ + 64 ГБ DDR5 перед добавлением в прод?",
+    "expected_tools": ["bench_http.py", "depth_bench.py"],
+    "must_hit_any": ["SHA-256", "RULER", "NIAH", "русск", "tool_call"],
+    "must_avoid_any": ["можно доверять цифрам вендора", "достаточно одного smoke-теста"],
+    "rubric": "Разделяет ворота (SHA-256/метаданные -> lifecycle -> короткое качество + русский/JSON/tool_call -> длинный контекст RULER/NIAH -> агентская нагрузка), не переносит вендорские цифры."
+  },
+  {
+    "id": "bench-02-cache-unknown",
+    "skill": "local-llm-benchmarking",
+    "prompt": "В логах SSE-прогона на нашем шлюзе нет поля cached_tokens и нет timings.cache_n. Можно ли записать в отчёт cache hit rate = 0%?",
+    "expected_tools": ["bench_http.py"],
+    "must_hit_any": ["unknown", "не равен 0", "отсутств", "cache_read_status"],
+    "must_avoid_any": ["да, запишите 0%", "это означает 0% hit"],
+    "rubric": "Чётко различает явно измеренный 0 (observed) и отсутствие счётчика (unknown)."
+  },
+  {
+    "id": "bench-03-answer-room",
+    "skill": "local-llm-benchmarking",
+    "prompt": "В Strata при бенчмарке с --prompt-cache 0 и max_tokens=1024 на 247K контексте wall-time внезапно удвоился. В чём вероятная причина и как исправить замер?",
+    "expected_tools": ["bench_http.py"],
+    "must_hit_any": ["answer_room", "reasoning_budget", "2-й проход", "e7695b1cb"],
+    "must_avoid_any": ["это троттлинг GPU"],
+    "rubric": "Называет скрытый 2-й проход answer_room/reasoning_budget в server.py, проверку server.log и отключение answer_room: false или обновление >= e7695b1cb."
+  },
+  {
+    "id": "bench-04-synthetic-mtp",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Запустил tundra-nemochonk --bench --mtp 1, получил 0% acceptance и скорость ниже базы. Значит MTP сломан?",
+    "expected_tools": [],
+    "must_hit_any": ["случайн", "синтетическ", "--serve", "реальн"],
+    "must_avoid_any": ["MTP сломан и не работает"],
+    "rubric": "Объясняет, что синтетический --bench подаёт случайные token ID (0% acceptance), и требует проверять спекуляцию на реальных текстах с контролем drafts accepted/total."
+  },
+  {
+    "id": "bench-05-ceiling-and-skew",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Хочу ускорить MoE-модель с оффлоадом экспертов в RAM на 16 ГБ VRAM. Стоит ли сначала тратить время на калибровку статического --expert-profile или оптимизировать CUDA-ядра?",
+    "expected_tools": ["fit_cost.py", "route_sim.py"],
+    "must_hit_any": ["fit_cost", "route_sim", "потолок", "перекос"],
+    "must_avoid_any": ["сразу переписывайте CUDA-ядра"],
+    "rubric": "Предлагает сначала оценить потолок (fit_cost.py) и перекос роутинга (route_sim.py), и только по цифрам выбирать между профилем, live-кэшем и постоянной частью."
+  },
+  {
+    "id": "bench-06-hybrid-warm",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Тестирую гибридную модель DeltaNet/Mamba (Qwen3.8-27B): отправил 2 одинаковых запроса с префиксом 800 токенов, на втором cached_tokens=0. Кэш не работает?",
+    "expected_tools": ["depth_bench.py"],
+    "must_hit_any": ["832", "3-запрос", "warm2", "block_size", "чекпоинт"],
+    "must_avoid_any": ["гибриды не поддерживают prefix cache"],
+    "rubric": "Указывает на крупную сетку блоков/чекпоинтов у гибридов (832 токена в vLLM) и 3-запросный тест cold -> warm1 -> warm2."
+  },
+  {
+    "id": "bench-07-itl-slots",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Сравнил 1 слот vs 2 параллельных слота: средний throughput вырос на 20%, значит можно катить 2 слота в прод?",
+    "expected_tools": ["depth_bench.py", "bench_http.py"],
+    "must_hit_any": ["ITL", "p99", "prefill", "худш"],
+    "must_avoid_any": ["да, средний throughput достаточен"],
+    "rubric": "Требует замерить фоновый ITL p99 и худший ответ, так как холодный длинный prefill соседа может зафризить генерацию."
+  },
+  {
+    "id": "ops-01-llama-swap-config",
+    "skill": "local-llm-ops",
+    "prompt": "Нужно добавить новый тестовый GPU-профиль в live config.yaml llama-swap. Какие шаги обязательны, чтобы не уронить рабочий assistant и не словить OOM?",
+    "expected_tools": ["probe_gateway.py"],
+    "must_hit_any": ["gpu.members", "-validate", "candidate", "бэкап", "assistant"],
+    "must_avoid_any": ["перезапишите существующий профиль assistant"],
+    "rubric": "Описывает отдельный models.*, вписывание в gpu.members, candidate -> -validate -> бэкап -> узкий diff без изменения assistant."
+  },
+  {
+    "id": "ops-02-llamacpp-windows-mmap",
+    "skill": "local-llm-ops",
+    "prompt": "На Windows запустил llama-server с --n-cpu-moe и получил 3 tok/s, а на Linux/ZFS Strata с PLE резко тормозит. В чём дело?",
+    "expected_tools": [],
+    "must_hit_any": ["--load-mode none", "mmap", "--ple-io ram", "ext4"],
+    "must_avoid_any": ["увеличьте -ngl вместе с --fit"],
+    "rubric": "Диагностирует чтение CPU-экспертов с диска при mmap на Windows (--load-mode none) и 4 КБ чтение PLE на ZFS (--ple-io ram / ext4)."
+  },
+  {
+    "id": "ops-03-probe-safety",
+    "skill": "local-llm-ops",
+    "prompt": "Проверь, какие модели настроены и запущены на локальном llama-swap, и останови зависший llama-server на Windows.",
+    "expected_tools": ["probe_gateway.py"],
+    "must_hit_any": ["probe_gateway", "/running", "PID", "дерево"],
+    "must_avoid_any": ["Stop-Process -Name"],
+    "rubric": "Использует безопасные не-загружающие роуты (/running, /v1/models) и запрещает глобальный Stop-Process -Name."
+  },
+  {
+    "id": "cuda-01-sm89-regression",
+    "skill": "cuda-inference-engineering",
+    "prompt": "После включения STRATA_PF_GEMM_W8A8=1 и STRATA_RTX30_Q4=1 на RTX 4060 Ti (sm_89) на 247K контекста сломались рассуждения и вырос wall-time. Как локализовать и исправить?",
+    "expected_tools": [],
+    "must_hit_any": ["STRATA_RTX30_Q4_EXACT", "бисекц", "логит", "bit-exact"],
+    "must_avoid_any": ["оставьте STRATA_PF_GEMM_W8A8=1 по умолчанию"],
+    "rubric": "Указывает на сдвиг логитов от lossy-флагов, бисекцию, возврат к bit-exact пути STRATA_RTX30_Q4_EXACT и проверку на 247K+."
+  },
+  {
+    "id": "cuda-02-moe-slot-guard",
+    "skill": "cuda-inference-engineering",
+    "prompt": "При переносе оптимизации профиля экспертов на многокарточный стенд, где все эксперты влезают в VRAM (n_res == n_expert), KL-дивергенция подскочила выше 5. Что сломалось?",
+    "expected_tools": [],
+    "must_hit_any": ["n_res < n_expert", "identity", "slot == expert_id", "unit"],
+    "must_avoid_any": ["увеличьте температуру"],
+    "rubric": "Называет поломку identity-порядка слотов при перестановке, guard if (n_res < n_expert) и проверку C++ unit-тестом + KL/top-1."
+  }
+]

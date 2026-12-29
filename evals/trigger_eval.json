@@ -1,0 +1,146 @@
+[
+  {
+    "id": "trig-ops-01",
+    "query": "Добавь новый профиль Tundra Qwen4 256k в config.yaml для llama-swap и проверь валидацию",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-ops-02",
+    "query": "llama-swap возвращает 403 при обращении по hostname и 503 на /health после переключения профиля",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-ops-03",
+    "query": "Как безопасно выгрузить зависший процесс llama-server на Windows, не убив чужие python-процессы?",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-ops-04",
+    "query": "Почему после добавления новой модели в llama-swap при переключении случается OOM на RTX 4060 Ti?",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-ops-05",
+    "query": "Посмотри какие модели сейчас запущены на http://127.0.0.1:9292 без загрузки новых весов",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-ops-06",
+    "query": "У нас в llama-server на повторах 0% cache hit, где смотреть timings.cache_n и почему сбрасывается KV?",
+    "expected_skill": "local-llm-ops",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-01",
+    "query": "Проведи честный A/B бенчмарк нового кванта IQ3_S против Q4_K_M на 16 ГБ VRAM на контекстах 32K и 128K",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-02",
+    "query": "Посчитай потолок скорости декода по CSV с промахами экспертов и проверь, окупается ли статический expert-profile",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-03",
+    "query": "Замерь TTFT, ITL p99 и KV reuse на глубинах 8K, 32K и 64K через наш HTTP-шлюз",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-04",
+    "query": "Почему в Strata при --prompt-cache 0 и max_tokens=1024 время ответа внезапно выросло вдвое?",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-05",
+    "query": "Подбери --fit, --n-cpu-moe и -ctk/-ctv для MoE-модели 35B на 16 ГБ VRAM + 64 ГБ DDR5",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-bench-06",
+    "query": "tundra-inkling --bench показывает 0% принятия DSpark и падение скорости, это баг драфтера?",
+    "expected_skill": "local-llm-benchmarking",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-01",
+    "query": "Собери Tundra из исходников на Windows под sm_89 через Ninja и CUDA 12.8 без конфликта с nvcc 13",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-02",
+    "query": "Сделай бисекцию регрессии на 247K контекста после включения экспериментальных флагов Ada в lookup_default.hpp",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-03",
+    "query": "Откалибруй таблицы MMVQ_IL для AD106 (sms <= 36) так, чтобы не сломать RTX 4090 и HIP-сборки",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-04",
+    "query": "Подготовь чистый апстрим-PR с CPU unit-тестом для фикса sm_89 в поддвижке tundra-inkling",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-05",
+    "query": "Проверь в C++ коде перестановку резидентных слотов экспертов при n_res == n_expert, почему KL улетел в 5.3?",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-cuda-06",
+    "query": "Проведи аудит поддвижков Tundra на жёсткие гейты minor == 6 / cc == 86, отключающие быстрый путь на Ada",
+    "expected_skill": "cuda-inference-engineering",
+    "should_trigger": true
+  },
+  {
+    "id": "trig-neg-01",
+    "query": "Напиши поздравление коллеге с днём рождения в дружелюбном стиле",
+    "expected_skill": null,
+    "should_trigger": false
+  },
+  {
+    "id": "trig-neg-02",
+    "query": "Какую облачную модель выбрать для корпоративного чат-бота: OpenAI GPT-5 или Anthropic Claude по цене API?",
+    "expected_skill": null,
+    "should_trigger": false
+  },
+  {
+    "id": "trig-neg-03",
+    "query": "Помоги настроить Fine-Tuning LoRA в PyTorch на датасете инструкций с библиотекой PEFT и DeepSpeed",
+    "expected_skill": null,
+    "should_trigger": false
+  },
+  {
+    "id": "trig-neg-04",
+    "query": "Настрой NGINX Ingress и cert-manager в Kubernetes кластере для веб-приложения на FastAPI",
+    "expected_skill": null,
+    "should_trigger": false
+  },
+  {
+    "id": "trig-neg-05",
+    "query": "Объясни простыми словами, как работает механизм Self-Attention в трансформерах",
+    "expected_skill": null,
+    "should_trigger": false
+  },
+  {
+    "id": "trig-neg-06",
+    "query": "Сделай SQL-запрос с оконными функциями для подсчёта retention пользователей в PostgreSQL",
+    "expected_skill": null,
+    "should_trigger": false
+  }
+]

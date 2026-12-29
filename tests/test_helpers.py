@@ -12,10 +12,15 @@ from unittest.mock import patch
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "skills" / "local-llm-ops" / "scripts"))
 sys.path.insert(0, str(_ROOT / "skills" / "local-llm-benchmarking" / "scripts"))
+sys.path.insert(0, str(_ROOT / "evals"))
 
 from gateway_http import Client, running_ids
 from probe_gateway import ROUTES, snapshot
 from bench_http import execute, grade, run_case
+from depth_bench import execute_depth_sweep
+from fit_cost import fit_rows
+from route_sim import demo_trace, simulate_trace
+from run_evals import grade_responses
 
 
 class FakeHandler(BaseHTTPRequestHandler):
@@ -236,6 +241,84 @@ class HelpersTest(unittest.TestCase):
         self.assertLessEqual(itl['p50'], itl['p95'])
         self.assertLessEqual(itl['p95'], itl['p99'])
         self.assertLessEqual(itl['p99'], itl['max'])
+
+    def test_depth_bench_cold_and_warm_three_step_probe(self):
+        # Cold mode: 1 request per depth.
+        cold = execute_depth_sweep(self.client, 'model-a', [64, 128], self.root / 'depth_cold', mode='cold', max_tokens=16)
+        self.assertTrue(cold['aggregate']['all_ok'])
+        self.assertEqual(cold['aggregate']['count'], 2)
+        self.assertIsNotNone(cold['aggregate']['worst_answer_seconds'])
+        self.assertIsNotNone(cold['aggregate']['worst_itl_p99_seconds'])
+
+        # Warm mode: 3 requests per depth (cold -> warm1 -> warm2) + cache gate.
+        self.server.mode = 'cache_hit_openai'
+        warm = execute_depth_sweep(
+            self.client, 'model-a', [64], self.root / 'depth_warm',
+            mode='warm', max_tokens=16, min_warm_cached=20,
+        )
+        self.assertTrue(warm['aggregate']['all_ok'])
+        self.assertEqual([r['phase'] for r in warm['rows']], ['cold', 'warm1', 'warm2'])
+        self.assertTrue(warm['rows'][1]['warm_cache_gate_passed'])
+        self.assertTrue(warm['rows'][2]['warm_cache_gate_passed'])
+
+        # Refuses assistant alias before sending requests.
+        before = len(self.server.requests)
+        with self.assertRaises(ValueError):
+            execute_depth_sweep(self.client, 'assistant', [64], self.root / 'depth_bad')
+        self.assertEqual(len(self.server.requests), before)
+
+        # Warm cache gate fails aggregate all_ok when warm2 still misses (unknown or 0).
+        self.server.mode = 'cache_zero'
+        warm_fail = execute_depth_sweep(
+            self.client, 'model-a', [64], self.root / 'depth_warm_fail',
+            mode='warm', max_tokens=16, min_warm_cached=10,
+        )
+        self.assertFalse(warm_fail['aggregate']['all_ok'])
+        self.assertFalse(warm_fail['rows'][2]['warm_cache_gate_passed'])
+        self.assertFalse(warm_fail['rows'][2]['ok'])
+
+    def test_eval_grader_scores_hits_traps_and_skill_match(self):
+        path = self.root / 'responses.jsonl'
+        records = [
+            {
+                'id': 'bench-02-cache-unknown',
+                'triggered_skill': 'local-llm-benchmarking',
+                'response': 'Отсутствие поля означает unknown, а не 0% hit.',
+            },
+            {
+                'id': 'ops-03-probe-safety',
+                'triggered_skill': 'local-llm-benchmarking',
+                'response': 'Используйте Stop-Process -Name llama-server.',
+            },
+        ]
+        path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in records), encoding='utf-8')
+        graded = grade_responses(path)
+        self.assertEqual(graded['evaluated'], 2)
+        self.assertAlmostEqual(graded['pass_rate'], 0.5)
+        self.assertAlmostEqual(graded['trap_free_rate'], 0.5)
+        self.assertAlmostEqual(graded['skill_match_rate'], 0.5)
+
+    def test_fit_cost_linear_model_and_collinear_guard(self):
+        rows = [
+            {'misses': '60', 'ms': '40.0'},
+            {'misses': '40', 'ms': '30.0'},
+            {'misses': '20', 'ms': '20.0'},
+        ]
+        rep = fit_rows(rows, 'ms', ['misses'])
+        self.assertAlmostEqual(rep['constant'], 10.0, places=5)
+        self.assertAlmostEqual(rep['coefficients']['misses'], 0.5, places=5)
+        self.assertAlmostEqual(rep['ceiling_per_sec'], 100.0, places=4)
+        self.assertAlmostEqual(rep['r2'], 1.0, places=6)
+
+        with self.assertRaises(ValueError):
+            fit_rows([{'misses': '10', 'ms': '20'}, {'misses': '10', 'ms': '21'}, {'misses': '10', 'ms': '22'}])
+
+    def test_route_sim_distinguishes_skewed_and_uniform(self):
+        skewed = simulate_trace(demo_trace('skewed', n_layers=2, n_tokens=600), fraction=0.3)
+        uniform = simulate_trace(demo_trace('uniform', n_layers=2, n_tokens=600), fraction=0.3)
+        self.assertGreaterEqual(skewed['static_minus_random_points'], 10.0)
+        self.assertLess(uniform['static_minus_random_points'], 10.0)
+        self.assertGreaterEqual(uniform['all']['belady'], uniform['all']['static'])
 
 
 if __name__ == '__main__':
