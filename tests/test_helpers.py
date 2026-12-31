@@ -16,7 +16,9 @@ sys.path.insert(0, str(_ROOT / "evals"))
 
 from gateway_http import Client, running_ids
 from probe_gateway import ROUTES, snapshot
-from bench_http import execute, grade, run_case
+from bench_http import detect_repetition_loop, execute, grade, run_case
+from compare_runs import compare_series, robust_stats
+from canary_quality import build_haystack, NEEDLES
 from depth_bench import execute_depth_sweep
 from fit_cost import fit_rows
 from route_sim import demo_trace, simulate_trace
@@ -319,6 +321,25 @@ class HelpersTest(unittest.TestCase):
         self.assertGreaterEqual(skewed['static_minus_random_points'], 10.0)
         self.assertLess(uniform['static_minus_random_points'], 10.0)
         self.assertGreaterEqual(uniform['all']['belady'], uniform['all']['static'])
+
+    def test_compare_runs_median_mad_gating(self):
+        st = robust_stats([50.0, 50.2, 49.8, 50.1])
+        self.assertEqual(st['n'], 4)
+        self.assertAlmostEqual(st['med'], 50.05, places=2)
+        clear = compare_series([50.0, 50.2, 49.8, 50.1], [52.4, 52.6, 52.2, 52.5], min_effect_pct=2.0, mad_multiplier=2.0)
+        self.assertEqual(clear['verdict'], 'pass_gain')
+        noisy = compare_series([50.0, 51.5, 48.5, 50.2], [50.8, 52.1, 49.2, 50.9], min_effect_pct=2.0, mad_multiplier=2.0)
+        self.assertEqual(noisy['verdict'], 'neutral_or_noise')
+        reg = compare_series([50.0, 50.1, 49.9, 50.0], [48.0, 48.1, 47.9, 48.0], min_effect_pct=2.0, mad_multiplier=2.0)
+        self.assertEqual(reg['verdict'], 'regression')
+
+    def test_repetition_loop_and_canary_haystack(self):
+        self.assertFalse(detect_repetition_loop('Normal answer with no runaway repetition at all.'))
+        loop_text = 'Header: ' + ('{"item": "duplicate_payload_entry_12345"}, ' * 8)
+        self.assertTrue(detect_repetition_loop(loop_text))
+        haystack = build_haystack(4000)
+        for _, expected, _ in NEEDLES:
+            self.assertIn(expected, haystack)
 
 
 if __name__ == '__main__':

@@ -9,8 +9,8 @@
 | Скилл | Назначение | Ключевые файлы |
 |---|---|---|
 | [`skills/local-llm-ops`](skills/local-llm-ops/SKILL.md) | Эксплуатация `llama-swap`, маршруты, профили, диагностика, lifecycle процессов, RAM/VRAM/commit | `operations.md`, `runtime-profiles.md`, `probe_gateway.py` |
-| [`skills/local-llm-benchmarking`](skills/local-llm-benchmarking/SKILL.md) | Честные A/B-замеры (`ABAB`), длинный контекст (RULER vs NIAH, KL-скрининг), VRAM-бюджет для MoE и гибридов, потолок скорости и перекос роутинга, телеметрия KV-кэша и ITL | `methodology.md`, `experiment-protocol.md`, `llamacpp-tuning.md`, `strata-tundra-tuning.md`, `bench_http.py`, `depth_bench.py`, `fit_cost.py`, `route_sim.py` |
-| [`skills/cuda-inference-engineering`](skills/cuda-inference-engineering/SKILL.md) | Сборка и патчинг C++/CUDA-движков (Windows MSVC + Ninja + CUDA 12.8), оптимизация Ada (`sm_89`) и 8–32 ГБ VRAM, калибровка ядер, бисекция и апстрим-PR | `windows-cuda-build.md`, `ada-sm89-optimization.md`, `upstream-pr-discipline.md` |
+| [`skills/local-llm-benchmarking`](skills/local-llm-benchmarking/SKILL.md) | Честные A/B-замеры (`ABAB`, `median ± MAD`), длинный контекст (RULER vs NIAH, 5-needle canary, KL-скрининг), VRAM-бюджет для MoE и гибридов, потолок скорости и перекос роутинга, телеметрия KV-кэша, GPU clocks и ITL | `methodology.md`, `experiment-protocol.md`, `llamacpp-tuning.md`, `strata-tundra-tuning.md`, `bench_http.py`, `depth_bench.py`, `fit_cost.py`, `route_sim.py`, `compare_runs.py`, `canary_quality.py` |
+| [`skills/cuda-inference-engineering`](skills/cuda-inference-engineering/SKILL.md) | Сборка и патчинг C++/CUDA-движков (Windows MSVC + Ninja + CUDA 12.8), воронка Kill-fast (`nsys` + `SpillGate`), оптимизация Ada (`sm_89`) и 8–32 ГБ VRAM, эшелоны PR (Tier 1/2/3), бисекция и апстрим-PR | `windows-cuda-build.md`, `ada-sm89-optimization.md`, `upstream-pr-discipline.md`, `nsys_triage.ps1` |
 
 ## Установка и синхронизация
 

@@ -38,6 +38,12 @@ python scripts/fit_cost.py <runs.csv> --y ms --x misses
 
 # 4. Симулятор MoE-кэша экспертов на трейсе роутера (static vs LRU vs heat vs Belady)
 python scripts/route_sim.py <trace.jsonl> --fraction 0.5
+
+# 5. Сравнение серий A vs B по median +/- MAD с порогом значимости (>= 2% и >= 2x MAD)
+python scripts/compare_runs.py --baseline <a.json> --candidate <b.json> --metric timings.predicted_per_second
+
+# 6. Лёгкая Tier-3 проверка качества: smoke parity + детектор петель + 5-needle 128K
+python scripts/canary_quality.py --base-url http://127.0.0.1:9292 --model <model-id> --context-tokens 128000 --out <evidence_dir>/canary.json
 ```
 
 Ключ API передавай через `LLAMA_SWAP_API_KEY` или `--token-env`, никогда через аргумент командной строки или промпт.

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import subprocess
 import time
 from urllib.error import HTTPError
 from gateway_http import Client, running_ids
@@ -12,6 +13,45 @@ from gateway_http import Client, running_ids
 
 def _is_nonneg_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def detect_repetition_loop(text, min_block=32, repeats=4):
+    """Detect degenerate tail repetition loops (e.g. runaway finish_reason=length)."""
+    s = (text or '').strip()
+    if len(s) < min_block * repeats:
+        return False
+    tail = s[-(min_block * repeats * 2):]
+    for block_len in range(min_block, min(256, len(tail) // repeats) + 1, 8):
+        chunk = tail[-block_len:]
+        if tail.count(chunk) >= repeats:
+            return True
+    return False
+
+
+def sample_gpu_telemetry():
+    """Best-effort single nvidia-smi snapshot (clocks, temp, power, VRAM); returns None if unavailable."""
+    try:
+        r = subprocess.run(
+            [
+                'nvidia-smi',
+                '--query-gpu=memory.used,memory.total,temperature.gpu,clocks.gr,clocks.mem,power.draw',
+                '--format=csv,noheader,nounits',
+            ],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        v = [x.strip() for x in r.stdout.strip().splitlines()[0].split(',')]
+        return {
+            'used_mib': int(float(v[0])),
+            'total_mib': int(float(v[1])),
+            'temp_c': int(float(v[2])),
+            'clock_gr_mhz': int(float(v[3])),
+            'clock_mem_mhz': int(float(v[4])),
+            'power_w': round(float(v[5]), 1),
+        }
+    except Exception:
+        return None
 
 
 def extract_cache_read(usage, timings):
@@ -154,6 +194,7 @@ def read_stream(response, raw_file, client, started):
     result['cache_read_source'] = source
     result['cache_read_status'] = 'observed' if cached is not None else 'unknown'
     result['itl_seconds'] = summarize_itl(chunk_times)
+    result['loop_detected'] = detect_repetition_loop(result['content'])
     return result
 
 
@@ -198,7 +239,8 @@ def run_case(client, case, folder, allow_switch=False):
         with client.open('/v1/chat/completions', request) as response, (folder / 'response.sse').open('w', encoding='utf-8', newline='') as raw:
             result = read_stream(response, raw, client, started)
         allowed_finish = {'stop', 'tool_calls'} | ({'length'} if case.get('allow_length', False) else set())
-        complete = result['done'] and result['finish_reason'] in allowed_finish and not result['truncated']
+        complete = (result['done'] and result['finish_reason'] in allowed_finish
+                    and not result['truncated'] and not result.get('loop_detected', False))
         if 'expected_prompt_tokens' in case:
             complete = complete and (result.get('usage') or {}).get('prompt_tokens') == case['expected_prompt_tokens']
         if 'expected_slot' in case:
@@ -226,9 +268,11 @@ def execute(client, cases_path, out, allow_switch=False):
     for case in cases:
         validate_case(case)
     out.mkdir(parents=True, exist_ok=False)
-    client.write_json(out / 'manifest.json', dict(time_utc=datetime.now(timezone.utc).isoformat(),
-                      base_url=client.base, cases_sha256=hashlib.sha256(source).hexdigest(), allow_switch=allow_switch,
-                      note='Client timing only; obtain runtime throughput and tokenization separately'))
+    manifest = dict(time_utc=datetime.now(timezone.utc).isoformat(),
+                    base_url=client.base, cases_sha256=hashlib.sha256(source).hexdigest(), allow_switch=allow_switch,
+                    gpu_pre=sample_gpu_telemetry(),
+                    note='Client timing only; obtain runtime throughput and tokenization separately')
+    client.write_json(out / 'manifest.json', manifest)
     rows = []
     for index, case in enumerate(cases):
         try:
@@ -240,6 +284,8 @@ def execute(client, cases_path, out, allow_switch=False):
         client.write_json(out / 'summary.json', rows)
         if not row['passed']:
             break
+    manifest['gpu_post'] = sample_gpu_telemetry()
+    client.write_json(out / 'manifest.json', manifest)
     return rows
 
 

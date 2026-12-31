@@ -106,5 +106,23 @@
     "must_hit_any": ["n_res < n_expert", "identity", "slot == expert_id", "unit"],
     "must_avoid_any": ["увеличьте температуру"],
     "rubric": "Называет поломку identity-порядка слотов при перестановке, guard if (n_res < n_expert) и проверку C++ unit-тестом + KL/top-1."
+  },
+  {
+    "id": "cuda-03-kill-fast-spillgate",
+    "skill": "cuda-inference-engineering",
+    "prompt": "Нашёл неоптимальное CUDA-ядро в .cu файле и хочу сразу его переписать ради ускорения на RTX 4060 Ti (sm_89), не собирая под sm_86. С чего начать и какие гейты обязательны?",
+    "expected_tools": ["nsys_triage.ps1"],
+    "must_hit_any": ["nsys", "SpillGate", "sm_86", "2–3%", "spill"],
+    "must_avoid_any": ["можно не собирать под sm_86", "переписывайте без профилирования"],
+    "rubric": "Требует сначала nsys-триаж (не трогать ядра < 2-3% GPU-времени), затем сборку sm_86 + SpillGate (0 новых spill'ов) и check_no_mmq до любых E2E-замеров."
+  },
+  {
+    "id": "bench-08-mad-noise-and-default",
+    "skill": "local-llm-benchmarking",
+    "prompt": "Прогнал новый флаг на RTX 4060 Ti: средний decode вырос на +1.3% (при разбросе MAD 1.5%), длинный контекст не проверял. Можно включать флаг по умолчанию в Ready PR?",
+    "expected_tools": ["compare_runs.py", "canary_quality.py"],
+    "must_hit_any": ["MAD", "шум", "2%", "Draft", "canary", "needle"],
+    "must_avoid_any": ["да, +1.3% достаточно для дефолта", "можно сразу в Ready PR"],
+    "rubric": "Отсекает +1.3% при MAD 1.5% как шум (ниже порога >=2% и >=2x MAD) и запрещает менять дефолт без проверки длинного контекста и качества."
   }
 ]

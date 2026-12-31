@@ -146,6 +146,18 @@ def run_smoke():
             if not expect_skew and gap >= 10.0:
                 errors.append(f"route_sim.py uniform expected gap < 10, got {gap}")
 
+    # 2b. compare_runs.py --demo --json
+    cr = subprocess.run(
+        [sys.executable, str(scripts / "compare_runs.py"), "--demo", "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    if cr.returncode != 0:
+        errors.append(f"compare_runs.py --demo failed: {cr.stderr}")
+    else:
+        data = json.loads(cr.stdout)
+        if data["clear_gain"]["verdict"] != "pass_gain" or data["noisy_neutral"]["verdict"] != "neutral_or_noise":
+            errors.append(f"compare_runs.py --demo unexpected verdicts: {data}")
+
     # 3. Full unittest suite
     ut = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"],
